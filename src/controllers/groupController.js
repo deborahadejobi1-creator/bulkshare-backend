@@ -4,7 +4,11 @@ const groupService = require("../services/groupService");
 // CREATE A NEW PURCHASE GROUP
 const createGroup = async (req, res) => {
   try {
-    const group = await groupService.createGroup(req.body);
+    // Get the creator's ID from the verified login token
+    const group = await groupService.createGroup({
+      ...req.body,
+      createdBy: req.user.id,
+    });
 
     res.status(201).json({
       message: "Group created successfully",
@@ -80,17 +84,10 @@ const getGroupById = async (req, res) => {
 // JOIN AN EXISTING PURCHASE GROUP
 const joinGroup = async (req, res) => {
   try {
-    const { userId } = req.body;
-
-    if (!userId) {
-      return res.status(400).json({
-        message: "User ID is required",
-      });
-    }
-
+    // Get the joining user's ID from the verified login token
     const group = await groupService.joinGroup(
       req.params.id,
-      userId
+      req.user.id
     );
 
     res.status(200).json({
