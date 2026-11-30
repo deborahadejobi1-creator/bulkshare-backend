@@ -9,19 +9,22 @@ const {
   updateProduct,
 } = require("../controllers/productController");
 
+// Import product validator
+const validateProduct = require("../validators/productValidator");
+
 // Create a router
 const router = express.Router();
 
-// Route for creating a product
-router.post("/", createProduct);
+// CREATE A PRODUCT (validate before controller)
+router.post("/", validateProduct, createProduct);
 
-// Route for retrieving all products
+// GET ALL PRODUCTS
 router.get("/", getAllProducts);
 
-// Route for retrieving one product by ID
+// GET ONE PRODUCT BY ID
 router.get("/:id", getProductById);
 
-// Route for updating a product
+// UPDATE A PRODUCT
 router.put("/:id", updateProduct);
 
 // Export the router
