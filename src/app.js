@@ -1,45 +1,53 @@
 
-// Import the Express framework
 const express = require("express");
 
-// Import authentication routes
+// Import application routes
 const authRoutes = require("./routes/authRoutes");
-
-// Import product routes
+const userRoutes = require("./routes/userRoutes");
 const productRoutes = require("./routes/productRoutes");
-
-// Import notification routes
 const notificationRoutes = require("./routes/notificationRoutes");
-
-// Import group routes
 const groupRoutes = require("./routes/groupRoutes");
+const contributionRoutes = require("./routes/contributionRoutes");
+const orderRoutes = require("./routes/orderRoutes");
+const paymentRoutes = require("./routes/paymentRoutes");
+const sellerRoutes = require("./routes/sellerRoutes");
+const refundRoutes = require("./routes/refundRoutes");
+const fulfillmentRoutes = require("./routes/fulfillmentRoutes");
+
+// Import error-handling middleware
+const notFoundMiddleware = require("./middleware/notFoundMiddleware");
+const errorMiddleware = require("./middleware/errorMiddleware");
 
 // Create an Express application
 const app = express();
 
 // MIDDLEWARE
-// Allows the server to read JSON data from requests
 app.use(express.json());
 
-// Connect authentication routes to the main application
+// REGISTER API ROUTES
 app.use("/api/auth", authRoutes);
-
-// Register the product routes
+app.use("/api/users", userRoutes);
 app.use("/api/products", productRoutes);
-
-// Register the notification routes
 app.use("/api/notifications", notificationRoutes);
-
-// Register the group routes
 app.use("/api/groups", groupRoutes);
+app.use("/api/contributions", contributionRoutes);
+app.use("/api/orders", orderRoutes);
+app.use("/api/payments", paymentRoutes);
+app.use("/api/sellers", sellerRoutes);
+app.use("/api/refunds", refundRoutes);
+app.use("/api/fulfillment", fulfillmentRoutes);
 
 // BASIC TEST ROUTE
-// Responds when someone visits the root URL of the server
 app.get("/", (req, res) => {
   res.status(200).json({
     message: "Welcome to the BulkShare API",
   });
 });
 
-// Export the application so it can be used in other files
+// HANDLE UNKNOWN ROUTES
+app.use(notFoundMiddleware);
+
+// HANDLE ERRORS
+app.use(errorMiddleware);
+
 module.exports = app;
