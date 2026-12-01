@@ -6,7 +6,8 @@ const updateFulfillment = async (req, res) => {
   try {
     const order = await fulfillmentService.updateFulfillment(
       req.params.orderId,
-      req.body
+      req.body,
+      req.user.id
     );
 
     res.status(200).json({
@@ -22,10 +23,18 @@ const updateFulfillment = async (req, res) => {
       "Invalid fulfillment method",
       "Invalid fulfillment status",
       "Invalid scheduled date",
+      "Only the group creator can update fulfillment details",
+      "Group not found",
     ];
 
     if (clientErrors.includes(error.message)) {
-      return res.status(400).json({
+      const statusCode = error.message.includes("Only the group creator")
+        ? 403
+        : error.message === "Group not found"
+          ? 404
+          : 400;
+
+      return res.status(statusCode).json({
         success: false,
         message: error.message,
       });
@@ -42,7 +51,8 @@ const updateFulfillment = async (req, res) => {
 const getFulfillmentDetails = async (req, res) => {
   try {
     const details = await fulfillmentService.getFulfillmentDetails(
-      req.params.orderId
+      req.params.orderId,
+      req.user.id
     );
 
     res.status(200).json({
@@ -54,10 +64,19 @@ const getFulfillmentDetails = async (req, res) => {
     const clientErrors = [
       "Invalid order ID",
       "Order not found",
+      "Group not found",
+      "You are not authorized to view these fulfillment details",
     ];
 
     if (clientErrors.includes(error.message)) {
-      return res.status(400).json({
+      const statusCode =
+        error.message.includes("not authorized")
+          ? 403
+          : error.message === "Group not found"
+            ? 404
+            : 400;
+
+      return res.status(statusCode).json({
         success: false,
         message: error.message,
       });
