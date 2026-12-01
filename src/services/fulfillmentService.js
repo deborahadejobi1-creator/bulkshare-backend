@@ -1,28 +1,80 @@
 
 const mongoose = require("mongoose");
+
 const Order = require("../models/Order");
 const Group = require("../models/Group");
+
 const {
   createNotification,
 } = require("./notificationService");
 
+// CHECK WHETHER A USER CAN ACCESS A GROUP
+const checkGroupAccess = async (groupId, userId) => {
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new Error("Invalid user ID");
+  }
+
+  const group = await Group.findById(groupId);
+
+  if (!group) {
+    throw new Error("Group not found");
+  }
+
+  const isCreator =
+    group.createdBy.toString() === userId.toString();
+
+  const isMember = group.members.some(
+    (member) => member.toString() === userId.toString()
+  );
+
+  return { group, isCreator, isMember };
+};
+
+// VALIDATE FULFILLMENT STATUS AGAINST METHOD
+const validateFulfillmentStatus = (method, status) => {
+  const validStatuses = {
+    collection: ["pending", "ready", "collected"],
+    delivery: ["pending", "ready", "dispatched", "delivered"],
+  };
+
+  if (!validStatuses[method].includes(status)) {
+    throw new Error(
+      `Status '${status}' is not valid for ${method}`
+    );
+  }
+};
+
 // UPDATE COLLECTION OR DELIVERY DETAILS
-const updateFulfillment = async (orderId, fulfillmentData) => {
-  // Validate order ID
+const updateFulfillment = async (
+  orderId,
+  fulfillmentData,
+  requesterId
+) => {
   if (!mongoose.Types.ObjectId.isValid(orderId)) {
     throw new Error("Invalid order ID");
   }
 
-  // Find the order
   const order = await Order.findById(orderId);
 
   if (!order) {
     throw new Error("Order not found");
   }
 
-  // Prevent updates to cancelled orders
   if (order.status === "cancelled") {
-    throw new Error("Cannot update fulfillment for a cancelled order");
+    throw new Error(
+      "Cannot update fulfillment for a cancelled order"
+    );
+  }
+
+  const { group, isCreator } = await checkGroupAccess(
+    order.group,
+    requesterId
+  );
+
+  if (!isCreator) {
+    throw new Error(
+      "Only the group creator can update fulfillment details"
+    );
   }
 
   const {
@@ -34,47 +86,37 @@ const updateFulfillment = async (orderId, fulfillmentData) => {
     fulfillmentNotes,
   } = fulfillmentData;
 
-  // Validate fulfillment method
-  if (
-    fulfillmentMethod !== undefined &&
-    !["collection", "delivery"].includes(fulfillmentMethod)
-  ) {
+  const previousStatus = order.fulfillmentStatus;
+
+  const newMethod =
+    fulfillmentMethod ?? order.fulfillmentMethod;
+
+  const newStatus =
+    fulfillmentStatus ?? order.fulfillmentStatus;
+
+  if (!["collection", "delivery"].includes(newMethod)) {
     throw new Error("Invalid fulfillment method");
   }
 
-  // Validate fulfillment status
-  const allowedStatuses = [
-    "pending",
-    "ready",
-    "dispatched",
-    "collected",
-    "delivered",
-  ];
+  validateFulfillmentStatus(newMethod, newStatus);
 
-  if (
-    fulfillmentStatus !== undefined &&
-    !allowedStatuses.includes(fulfillmentStatus)
-  ) {
-    throw new Error("Invalid fulfillment status");
-  }
-
-  // Remember the previous status
-  const previousStatus = order.fulfillmentStatus;
-
-  // Update supplied fields
-  if (fulfillmentMethod !== undefined) {
-    order.fulfillmentMethod = fulfillmentMethod;
-  }
-
-  if (fulfillmentStatus !== undefined) {
-    order.fulfillmentStatus = fulfillmentStatus;
-  }
+  // Update fulfillment method and status.
+  order.fulfillmentMethod = newMethod;
+  order.fulfillmentStatus = newStatus;
 
   if (collectionLocation !== undefined) {
+    if (typeof collectionLocation !== "string") {
+      throw new Error("Collection location must be text");
+    }
+
     order.collectionLocation = collectionLocation;
   }
 
   if (deliveryAddress !== undefined) {
+    if (typeof deliveryAddress !== "string") {
+      throw new Error("Delivery address must be text");
+    }
+
     order.deliveryAddress = deliveryAddress;
   }
 
@@ -89,54 +131,50 @@ const updateFulfillment = async (orderId, fulfillmentData) => {
   }
 
   if (fulfillmentNotes !== undefined) {
+    if (typeof fulfillmentNotes !== "string") {
+      throw new Error("Fulfillment notes must be text");
+    }
+
     order.fulfillmentNotes = fulfillmentNotes;
   }
 
-  // Save the updated order
   await order.save();
 
-  // Notify group members when fulfillment status changes
-  if (
-    fulfillmentStatus !== undefined &&
-    fulfillmentStatus !== previousStatus
-  ) {
-    const group = await Group.findById(order.group);
+  // NOTIFY GROUP MEMBERS WHEN STATUS CHANGES.
+  if (newStatus !== previousStatus) {
+    const recipientIds = new Set([
+      group.createdBy.toString(),
+      ...group.members.map((member) => member.toString()),
+    ]);
 
-    if (group) {
-      // Collect creator and members without duplicates
-      const recipientIds = new Set([
-        group.createdBy.toString(),
-        ...group.members.map((member) => member.toString()),
-      ]);
+    const messages = {
+      ready:
+        newMethod === "collection"
+          ? "Your group's order is ready for collection."
+          : "Your group's order is ready for delivery.",
 
-      // Prepare a notification message
-      const messages = {
-        ready:
-          order.fulfillmentMethod === "collection"
-            ? "Your group's order is ready for collection."
-            : "Your group's order is ready for delivery.",
+      dispatched: "Your group's order has been dispatched.",
 
-        dispatched: "Your group's order has been dispatched.",
+      collected: "Your group's order has been collected.",
 
-        collected: "Your group's order has been collected.",
+      delivered: "Your group's order has been delivered.",
+    };
 
-        delivered: "Your group's order has been delivered.",
-      };
+    const message = messages[newStatus];
 
-      const message = messages[fulfillmentStatus];
+    const notificationType =
+      newMethod === "delivery" ? "delivery" : "collection";
 
-      // Send notifications if this status has a message
-      if (message) {
-        await Promise.allSettled(
-          Array.from(recipientIds).map((recipient) =>
-            createNotification({
-              recipient,
-              type: "collection",
-              message,
-            })
-          )
-        );
-      }
+    if (message) {
+      await Promise.allSettled(
+        Array.from(recipientIds).map((recipient) =>
+          createNotification({
+            recipient,
+            type: notificationType,
+            message,
+          })
+        )
+      );
     }
   }
 
@@ -144,18 +182,29 @@ const updateFulfillment = async (orderId, fulfillmentData) => {
 };
 
 // GET COLLECTION OR DELIVERY DETAILS
-const getFulfillmentDetails = async (orderId) => {
+const getFulfillmentDetails = async (
+  orderId,
+  requesterId
+) => {
   if (!mongoose.Types.ObjectId.isValid(orderId)) {
     throw new Error("Invalid order ID");
   }
 
-  const order = await Order.findById(orderId)
-    .populate("group")
-    .populate("product")
-    .populate("createdBy", "name email");
+  const order = await Order.findById(orderId);
 
   if (!order) {
     throw new Error("Order not found");
+  }
+
+  const { isCreator, isMember } = await checkGroupAccess(
+    order.group,
+    requesterId
+  );
+
+  if (!isCreator && !isMember) {
+    throw new Error(
+      "You are not authorized to view these fulfillment details"
+    );
   }
 
   return {

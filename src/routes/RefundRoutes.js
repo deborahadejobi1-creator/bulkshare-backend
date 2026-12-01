@@ -1,25 +1,22 @@
 
 const express = require("express");
 
+const protect = require("../middleware/authMiddleware");
+
 const {
   createRefund,
-  getAllRefunds,
   getUserRefunds,
+  getGroupRefunds,
   updateRefundStatus,
-} = require("../controllers/refundController");
+} = require("../controllers/RefundController");
 
 const router = express.Router();
 
-// Submit a refund request
+router.use(protect);
+
 router.post("/", createRefund);
-
-// Get all refund requests
-router.get("/", getAllRefunds);
-
-// Get refunds belonging to a user
-router.get("/user/:userId", getUserRefunds);
-
-// Update a refund status
+router.get("/user", getUserRefunds);
+router.get("/group/:groupId", getGroupRefunds);
 router.patch("/:id/status", updateRefundStatus);
 
 module.exports = router;

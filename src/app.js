@@ -11,7 +11,7 @@ const contributionRoutes = require("./routes/contributionRoutes");
 const orderRoutes = require("./routes/orderRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
-const refundRoutes = require("./routes/refundRoutes");
+const RefundRoutes = require("./routes/RefundRoutes");
 const fulfillmentRoutes = require("./routes/fulfillmentRoutes");
 
 // Import error-handling middleware
@@ -34,7 +34,7 @@ app.use("/api/contributions", contributionRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/sellers", sellerRoutes);
-app.use("/api/refunds", refundRoutes);
+app.use("/api/refunds", RefundRoutes);
 app.use("/api/fulfillment", fulfillmentRoutes);
 
 // BASIC TEST ROUTE

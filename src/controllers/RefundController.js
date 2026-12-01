@@ -1,10 +1,13 @@
-
-const refundService = require("../services/refundService");
+// Import the refund service
+const refundService = require("../services/RefundService");
 
 // CREATE A REFUND REQUEST
 const createRefund = async (req, res) => {
   try {
-    const refund = await refundService.createRefund(req.body);
+    const refund = await refundService.createRefund({
+      ...req.body,
+      userId: req.user.id,
+    });
 
     res.status(201).json({
       success: true,
@@ -19,10 +22,12 @@ const createRefund = async (req, res) => {
   }
 };
 
-// GET ALL REFUND REQUESTS
-const getAllRefunds = async (req, res) => {
+// GET REFUNDS BELONGING TO THE LOGGED-IN USER
+const getUserRefunds = async (req, res) => {
   try {
-    const refunds = await refundService.getAllRefunds();
+    const refunds = await refundService.getUserRefunds(
+      req.user.id
+    );
 
     res.status(200).json({
       success: true,
@@ -30,18 +35,20 @@ const getAllRefunds = async (req, res) => {
       refunds,
     });
   } catch (error) {
-    res.status(500).json({
+    res.status(400).json({
       success: false,
-      message: "Unable to retrieve refund requests",
+      message: error.message,
     });
   }
 };
 
-// GET REFUNDS FOR ONE USER
-const getUserRefunds = async (req, res) => {
+// GET REFUNDS FOR A GROUP
+// Only the group creator can view these refunds
+const getGroupRefunds = async (req, res) => {
   try {
-    const refunds = await refundService.getUserRefunds(
-      req.params.userId
+    const refunds = await refundService.getGroupRefunds(
+      req.params.groupId,
+      req.user.id
     );
 
     res.status(200).json({
@@ -58,11 +65,13 @@ const getUserRefunds = async (req, res) => {
 };
 
 // UPDATE REFUND STATUS
+// Only the group creator can approve or reject a request
 const updateRefundStatus = async (req, res) => {
   try {
     const refund = await refundService.updateRefundStatus(
       req.params.id,
-      req.body.status
+      req.body.status,
+      req.user.id
     );
 
     res.status(200).json({
@@ -78,9 +87,10 @@ const updateRefundStatus = async (req, res) => {
   }
 };
 
+// EXPORT CONTROLLER FUNCTIONS
 module.exports = {
   createRefund,
-  getAllRefunds,
   getUserRefunds,
+  getGroupRefunds,
   updateRefundStatus,
 };
