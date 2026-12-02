@@ -1,15 +1,19 @@
 
 const express = require("express");
 
-const router = express.Router();
+const protect = require("../middleware/authMiddleware");
 
-// Import contribution controller functions
 const {
   createContribution,
   getGroupContributions,
   getUserContributions,
   updateContribution,
 } = require("../controllers/contributionController");
+
+const router = express.Router();
+
+// Require authentication for all contribution routes.
+router.use(protect);
 
 // CREATE A CONTRIBUTION
 router.post("/", createContribution);

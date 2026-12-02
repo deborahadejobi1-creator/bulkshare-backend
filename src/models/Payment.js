@@ -22,7 +22,7 @@ const paymentSchema = new mongoose.Schema(
     amount: {
       type: Number,
       required: true,
-      min: 0.01,
+      min: [0.01, "Payment amount must be greater than zero"],
     },
 
     // Payment method used
@@ -55,6 +55,10 @@ const paymentSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+// Improve payment lookup performance
+paymentSchema.index({ contribution: 1, createdAt: -1 });
+paymentSchema.index({ user: 1, createdAt: -1 });
 
 // Create and export the Payment model
 const Payment = mongoose.model("Payment", paymentSchema);

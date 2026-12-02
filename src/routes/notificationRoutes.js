@@ -1,6 +1,8 @@
 
 const express = require("express");
 
+const protect = require("../middleware/authMiddleware");
+
 const {
   create,
   getAll,
@@ -11,17 +13,20 @@ const {
 
 const router = express.Router();
 
+// Protect all notification routes
+router.use(protect);
+
 // CREATE A NOTIFICATION
 router.post("/", create);
 
-// GET ALL NOTIFICATIONS FOR A USER
-router.get("/:userId", getAll);
+// GET ALL NOTIFICATIONS FOR THE LOGGED-IN USER
+router.get("/", getAll);
 
-// GET UNREAD NOTIFICATIONS COUNT FOR A USER
-router.get("/:userId/unread-count", getUnreadCount);
+// GET UNREAD NOTIFICATIONS COUNT
+router.get("/unread-count", getUnreadCount);
 
 // MARK ALL NOTIFICATIONS AS READ
-router.patch("/:userId/read-all", markAllAsRead);
+router.patch("/read-all", markAllAsRead);
 
 // MARK A NOTIFICATION AS READ
 router.patch("/:id/read", markAsRead);

@@ -7,97 +7,113 @@ const {
   markAllNotificationsAsRead,
 } = require("../services/notificationService");
 
+// HANDLE NOTIFICATION ERRORS
+const handleError = (res, error) => {
+  let statusCode = 500;
+
+  const message = error.message || "An unexpected error occurred";
+
+  if (message.includes("not found")) {
+    statusCode = 404;
+  } else if (
+    message.includes("Invalid") ||
+    message.includes("required")
+  ) {
+    statusCode = 400;
+  } else if (
+    message.includes("authorized") ||
+    message.includes("permission")
+  ) {
+    statusCode = 403;
+  }
+
+  return res.status(statusCode).json({
+    success: false,
+    message,
+  });
+};
+
 // CREATE A NOTIFICATION
 const create = async (req, res) => {
   try {
-    const notification = await createNotification(req.body);
+    const notification = await createNotification({
+      ...req.body,
+      recipient: req.user.id,
+    });
 
-    res.status(201).json({
+    return res.status(201).json({
+      success: true,
       message: "Notification created successfully",
       notification,
     });
   } catch (error) {
-    res.status(400).json({
-      message: "Failed to create notification",
-      error: error.message,
-    });
+    return handleError(res, error);
   }
 };
 
-// GET USER NOTIFICATIONS
+// GET LOGGED-IN USER NOTIFICATIONS
 const getAll = async (req, res) => {
   try {
-    const notifications = await getUserNotifications(req.params.userId);
+    const notifications = await getUserNotifications(req.user.id);
 
-    res.status(200).json({
-      message: "Notifications retrieved successfully",
+    return res.status(200).json({
+      success: true,
+      count: notifications.length,
       notifications,
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to retrieve notifications",
-      error: error.message,
-    });
+    return handleError(res, error);
   }
 };
 
 // GET UNREAD NOTIFICATIONS COUNT
 const getUnreadCount = async (req, res) => {
   try {
-    const count = await getUnreadNotificationCount(req.params.userId);
+    const count = await getUnreadNotificationCount(req.user.id);
 
-    res.status(200).json({
-      message: "Unread notifications count retrieved successfully",
+    return res.status(200).json({
+      success: true,
       count,
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to retrieve unread notifications count",
-      error: error.message,
-    });
+    return handleError(res, error);
   }
 };
 
 // MARK A NOTIFICATION AS READ
 const markAsRead = async (req, res) => {
   try {
-    const notification = await markNotificationAsRead(req.params.id);
+    const notification = await markNotificationAsRead(
+      req.params.id,
+      req.user.id
+    );
 
-    if (!notification) {
-      return res.status(404).json({
-        message: "Notification not found",
-      });
-    }
-
-    res.status(200).json({
+    return res.status(200).json({
+      success: true,
       message: "Notification marked as read successfully",
       notification,
     });
   } catch (error) {
-    res.status(400).json({
-      message: "Failed to mark notification as read",
-      error: error.message,
-    });
+    return handleError(res, error);
   }
 };
 
-// MARK ALL NOTIFICATIONS AS READ
+// MARK ALL LOGGED-IN USER NOTIFICATIONS AS READ
 const markAllAsRead = async (req, res) => {
   try {
-    const modifiedCount = await markAllNotificationsAsRead(req.params.userId);
+    const modifiedCount = await markAllNotificationsAsRead(req.user.id);
 
-    res.status(200).json({
+    return res.status(200).json({
+      success: true,
       message: "All notifications marked as read successfully",
       modifiedCount,
     });
   } catch (error) {
-    res.status(400).json({
-      message: "Failed to mark all notifications as read",
-      error: error.message,
-    });
+    return handleError(res, error);
   }
 };
 
+// EXPORT CONTROLLER FUNCTIONS
 module.exports = {
   create,
   getAll,

@@ -1,6 +1,63 @@
 
 const fulfillmentService = require("../services/fulfillmentService");
 
+// HANDLE FULFILLMENT ERRORS
+const handleFulfillmentError = (error, res, action) => {
+  const message = error.message;
+
+  const notFoundErrors = [
+    "Order not found",
+    "Group not found",
+  ];
+
+  const forbiddenErrors = [
+    "Only the group creator can update fulfillment details",
+    "You are not authorized to view these fulfillment details",
+  ];
+
+  const validationErrors = [
+    "Invalid order ID",
+    "Invalid user ID",
+    "Invalid order ID or user ID",
+    "Invalid group ID or user ID",
+    "Cannot update fulfillment for a cancelled order",
+    "Invalid fulfillment method",
+    "Invalid scheduled date",
+    "Collection location must be text",
+    "Delivery address must be text",
+    "Fulfillment notes must be text",
+  ];
+
+  if (notFoundErrors.includes(message)) {
+    return res.status(404).json({
+      success: false,
+      message,
+    });
+  }
+
+  if (forbiddenErrors.includes(message)) {
+    return res.status(403).json({
+      success: false,
+      message,
+    });
+  }
+
+  if (
+    validationErrors.includes(message) ||
+    message.startsWith("Status '")
+  ) {
+    return res.status(400).json({
+      success: false,
+      message,
+    });
+  }
+
+  return res.status(500).json({
+    success: false,
+    message: `Failed to ${action}`,
+  });
+};
+
 // UPDATE COLLECTION OR DELIVERY DETAILS
 const updateFulfillment = async (req, res) => {
   try {
@@ -10,40 +67,17 @@ const updateFulfillment = async (req, res) => {
       req.user.id
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Fulfillment details updated successfully",
       order,
     });
   } catch (error) {
-    const clientErrors = [
-      "Invalid order ID",
-      "Order not found",
-      "Cannot update fulfillment for a cancelled order",
-      "Invalid fulfillment method",
-      "Invalid fulfillment status",
-      "Invalid scheduled date",
-      "Only the group creator can update fulfillment details",
-      "Group not found",
-    ];
-
-    if (clientErrors.includes(error.message)) {
-      const statusCode = error.message.includes("Only the group creator")
-        ? 403
-        : error.message === "Group not found"
-          ? 404
-          : 400;
-
-      return res.status(statusCode).json({
-        success: false,
-        message: error.message,
-      });
-    }
-
-    res.status(500).json({
-      success: false,
-      message: "Failed to update fulfillment details",
-    });
+    return handleFulfillmentError(
+      error,
+      res,
+      "update fulfillment details"
+    );
   }
 };
 
@@ -55,40 +89,21 @@ const getFulfillmentDetails = async (req, res) => {
       req.user.id
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Fulfillment details retrieved successfully",
       fulfillment: details,
     });
   } catch (error) {
-    const clientErrors = [
-      "Invalid order ID",
-      "Order not found",
-      "Group not found",
-      "You are not authorized to view these fulfillment details",
-    ];
-
-    if (clientErrors.includes(error.message)) {
-      const statusCode =
-        error.message.includes("not authorized")
-          ? 403
-          : error.message === "Group not found"
-            ? 404
-            : 400;
-
-      return res.status(statusCode).json({
-        success: false,
-        message: error.message,
-      });
-    }
-
-    res.status(500).json({
-      success: false,
-      message: "Failed to retrieve fulfillment details",
-    });
+    return handleFulfillmentError(
+      error,
+      res,
+      "retrieve fulfillment details"
+    );
   }
 };
 
+// EXPORT CONTROLLER FUNCTIONS
 module.exports = {
   updateFulfillment,
   getFulfillmentDetails,

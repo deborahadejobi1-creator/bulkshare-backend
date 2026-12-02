@@ -4,6 +4,13 @@ const jwt = require("jsonwebtoken");
 // VERIFY USER AUTHENTICATION
 const protect = (req, res, next) => {
   try {
+    // Make sure the JWT secret is configured
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({
+        message: "Server authentication configuration error.",
+      });
+    }
+
     // Get the authorization header
     const authHeader = req.headers.authorization;
 

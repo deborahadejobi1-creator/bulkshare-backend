@@ -2,33 +2,59 @@
 const validateProduct = (req, res, next) => {
   const { name, description, price, availableQuantity } = req.body;
 
-  // Check required fields
-  if (!name || !description || price === undefined || availableQuantity === undefined) {
+  // CHECK REQUIRED FIELDS
+  if (
+    !name ||
+    !description ||
+    price === undefined ||
+    availableQuantity === undefined
+  ) {
     return res.status(400).json({
+      success: false,
       message: "Name, description, price and available quantity are required",
     });
   }
 
-  // Check that price is a valid positive number
-  if (typeof price !== "number" || price <= 0) {
+  // CHECK PRODUCT NAME
+  if (typeof name !== "string" || !name.trim()) {
     return res.status(400).json({
+      success: false,
+      message: "Product name must be a valid string",
+    });
+  }
+
+  // CHECK DESCRIPTION
+  if (typeof description !== "string" || !description.trim()) {
+    return res.status(400).json({
+      success: false,
+      message: "Product description must be a valid string",
+    });
+  }
+
+  // CHECK PRICE
+  if (
+    typeof price !== "number" ||
+    !Number.isFinite(price) ||
+    price <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
       message: "Price must be a number greater than zero",
     });
   }
 
-  // Check that available quantity is a valid non-negative number
+  // CHECK AVAILABLE QUANTITY
   if (
-    typeof availableQuantity !== "number" ||
+    !Number.isInteger(availableQuantity) ||
     availableQuantity < 0
   ) {
     return res.status(400).json({
-      message: "Available quantity must be a non-negative number",
+      success: false,
+      message: "Available quantity must be a non-negative whole number",
     });
   }
 
-  // Continue to the controller if all checks pass
   next();
 };
 
-// EXPORT THE VALIDATOR
 module.exports = validateProduct;

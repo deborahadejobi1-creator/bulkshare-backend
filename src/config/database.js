@@ -8,6 +8,11 @@ require("dotenv").config();
 // Create a function to connect to MongoDB
 const connectDB = async () => {
   try {
+    // Check that the MongoDB connection string exists
+    if (!process.env.MONGO_URI) {
+      throw new Error("MONGO_URI is missing from environment variables");
+    }
+
     // Connect to the MongoDB database
     await mongoose.connect(process.env.MONGO_URI);
 

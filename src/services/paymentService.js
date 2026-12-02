@@ -31,13 +31,17 @@ const createPayment = async ({
     throw new Error("Contribution not found");
   }
 
-  // Members can only submit payments for their own contributions.
+  // Members can only pay for their own contributions.
   if (contribution.user.toString() !== userId.toString()) {
-    throw new Error("You can only submit payments for your own contribution");
+    throw new Error(
+      "You are not authorized to submit payments for another user's contribution"
+    );
   }
 
   if (contribution.status !== "pending") {
-    throw new Error("This contribution cannot receive payments");
+    throw new Error(
+      "Contribution is not pending and cannot receive payments"
+    );
   }
 
   const user = await User.findById(userId);
@@ -46,6 +50,7 @@ const createPayment = async ({
     throw new Error("User not found");
   }
 
+  // Calculate all pending and confirmed payments.
   const previousPayments = await Payment.find({
     contribution: contributionId,
     status: { $in: ["pending", "confirmed"] },
@@ -59,6 +64,10 @@ const createPayment = async ({
   const remainingAmount = Number(
     (contribution.amount - alreadyAllocated).toFixed(2)
   );
+
+  if (remainingAmount <= 0) {
+    throw new Error("This contribution has already been fully paid");
+  }
 
   if (amount > remainingAmount) {
     throw new Error(
@@ -103,7 +112,7 @@ const getContributionPayments = async (contributionId, requesterId) => {
     group.createdBy.toString() === requesterId.toString();
 
   if (!isContributionOwner && !isGroupCreator) {
-    throw new Error("You are not authorised to view these payments");
+    throw new Error("You are not authorized to view these payments");
   }
 
   return await Payment.find({ contribution: contributionId })
@@ -136,6 +145,12 @@ const confirmPayment = async (paymentId, verifierId) => {
     throw new Error("Invalid payment ID or user ID");
   }
 
+  const verifier = await User.findById(verifierId);
+
+  if (!verifier) {
+    throw new Error("User not found");
+  }
+
   const payment = await Payment.findById(paymentId);
 
   if (!payment) {
@@ -154,7 +169,7 @@ const confirmPayment = async (paymentId, verifierId) => {
     throw new Error("Related group not found");
   }
 
-  // Only the creator of this group can confirm its payments.
+  // Only the group creator can confirm payments.
   if (group.createdBy.toString() !== verifierId.toString()) {
     throw new Error("Only the group creator can confirm this payment");
   }
@@ -163,21 +178,46 @@ const confirmPayment = async (paymentId, verifierId) => {
     throw new Error("Only pending payments can be confirmed");
   }
 
+  if (contribution.status !== "pending") {
+    throw new Error(
+      "Contribution is not pending and can no longer receive confirmation"
+    );
+  }
+
+  // Calculate previously confirmed payments.
+  const previousConfirmedPayments = await Payment.find({
+    contribution: contribution._id,
+    status: "confirmed",
+  });
+
+  const alreadyConfirmed = previousConfirmedPayments.reduce(
+    (total, item) => total + item.amount,
+    0
+  );
+
+  // Check that this payment does not exceed the remaining balance.
+  const remainingBalance = Number(
+    (contribution.amount - alreadyConfirmed).toFixed(2)
+  );
+
+  if (payment.amount > remainingBalance) {
+    throw new Error(
+      "Payment exceeds the remaining contribution balance"
+    );
+  }
+
+  // Confirm the payment.
   payment.status = "confirmed";
   payment.paidAt = new Date();
 
   await payment.save();
 
-  const confirmedPayments = await Payment.find({
-    contribution: contribution._id,
-    status: "confirmed",
-  });
-
-  const totalPaid = confirmedPayments.reduce(
-    (total, item) => total + item.amount,
-    0
+  // Calculate the total amount confirmed so far.
+  const totalPaid = Number(
+    (alreadyConfirmed + payment.amount).toFixed(2)
   );
 
+  // Mark the contribution as confirmed when fully paid.
   if (totalPaid >= contribution.amount) {
     contribution.status = "confirmed";
     await contribution.save();

@@ -22,7 +22,7 @@ const refundSchema = new mongoose.Schema(
     amount: {
       type: Number,
       required: true,
-      min: 0.01,
+      min: [0.01, "Refund amount must be greater than zero"],
     },
 
     // Reason for the refund
@@ -30,6 +30,7 @@ const refundSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      minlength: [5, "Please provide a more detailed refund reason"],
     },
 
     // Refund processing status
@@ -49,6 +50,10 @@ const refundSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+// Improve refund lookup performance
+refundSchema.index({ user: 1, createdAt: -1 });
+refundSchema.index({ payment: 1 });
 
 // Create and export the Refund model
 const Refund = mongoose.model("Refund", refundSchema);

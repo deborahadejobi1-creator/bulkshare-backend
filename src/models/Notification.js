@@ -32,6 +32,7 @@ const notificationSchema = new mongoose.Schema(
     message: {
       type: String,
       required: true,
+      trim: true,
     },
 
     // Whether the user has read the notification
@@ -42,6 +43,9 @@ const notificationSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Improve notification lookup performance
+notificationSchema.index({ recipient: 1, createdAt: -1 });
 
 // Create the Notification model
 const Notification = mongoose.model("Notification", notificationSchema);

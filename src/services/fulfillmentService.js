@@ -10,8 +10,11 @@ const {
 
 // CHECK WHETHER A USER CAN ACCESS A GROUP
 const checkGroupAccess = async (groupId, userId) => {
-  if (!mongoose.Types.ObjectId.isValid(userId)) {
-    throw new Error("Invalid user ID");
+  if (
+    !mongoose.Types.ObjectId.isValid(groupId) ||
+    !mongoose.Types.ObjectId.isValid(userId)
+  ) {
+    throw new Error("Invalid group ID or user ID");
   }
 
   const group = await Group.findById(groupId);
@@ -37,9 +40,45 @@ const validateFulfillmentStatus = (method, status) => {
     delivery: ["pending", "ready", "dispatched", "delivered"],
   };
 
+  if (!validStatuses[method]) {
+    throw new Error("Invalid fulfillment method");
+  }
+
   if (!validStatuses[method].includes(status)) {
     throw new Error(
       `Status '${status}' is not valid for ${method}`
+    );
+  }
+};
+
+// PREVENT FULFILLMENT STATUS FROM SKIPPING STEPS
+const validateStatusTransition = (method, previousStatus, newStatus) => {
+  const transitions = {
+    collection: {
+      pending: ["ready"],
+      ready: ["collected"],
+      collected: [],
+    },
+
+    delivery: {
+      pending: ["ready"],
+      ready: ["dispatched"],
+      dispatched: ["delivered"],
+      delivered: [],
+    },
+  };
+
+  // Keeping the current status is allowed.
+  if (previousStatus === newStatus) {
+    return;
+  }
+
+  const allowedNextStatuses =
+    transitions[method]?.[previousStatus];
+
+  if (!allowedNextStatuses?.includes(newStatus)) {
+    throw new Error(
+      `Status '${newStatus}' cannot follow '${previousStatus}' for ${method}`
     );
   }
 };
@@ -50,8 +89,11 @@ const updateFulfillment = async (
   fulfillmentData,
   requesterId
 ) => {
-  if (!mongoose.Types.ObjectId.isValid(orderId)) {
-    throw new Error("Invalid order ID");
+  if (
+    !mongoose.Types.ObjectId.isValid(orderId) ||
+    !mongoose.Types.ObjectId.isValid(requesterId)
+  ) {
+    throw new Error("Invalid order ID or user ID");
   }
 
   const order = await Order.findById(orderId);
@@ -87,61 +129,84 @@ const updateFulfillment = async (
   } = fulfillmentData;
 
   const previousStatus = order.fulfillmentStatus;
+  const previousMethod = order.fulfillmentMethod;
 
   const newMethod =
-    fulfillmentMethod ?? order.fulfillmentMethod;
+    fulfillmentMethod ?? previousMethod;
 
   const newStatus =
-    fulfillmentStatus ?? order.fulfillmentStatus;
+    fulfillmentStatus ?? previousStatus;
 
-  if (!["collection", "delivery"].includes(newMethod)) {
-    throw new Error("Invalid fulfillment method");
-  }
-
+  // Check that the status is supported by the selected method.
   validateFulfillmentStatus(newMethod, newStatus);
 
-  // Update fulfillment method and status.
+  // Check that the status follows the correct sequence.
+  validateStatusTransition(
+    newMethod,
+    previousStatus,
+    newStatus
+  );
+
+  // Validate collection and delivery details.
+  if (
+    collectionLocation !== undefined &&
+    typeof collectionLocation !== "string"
+  ) {
+    throw new Error("Collection location must be text");
+  }
+
+  if (
+    deliveryAddress !== undefined &&
+    typeof deliveryAddress !== "string"
+  ) {
+    throw new Error("Delivery address must be text");
+  }
+
+  if (
+    fulfillmentNotes !== undefined &&
+    typeof fulfillmentNotes !== "string"
+  ) {
+    throw new Error("Fulfillment notes must be text");
+  }
+
+  // Allow the scheduled date to be cleared with null or an empty string.
+  if (scheduledDate !== undefined) {
+    if (scheduledDate === null || scheduledDate === "") {
+      order.scheduledDate = null;
+    } else {
+      const parsedDate = new Date(scheduledDate);
+
+      if (Number.isNaN(parsedDate.getTime())) {
+        throw new Error("Invalid scheduled date");
+      }
+
+      order.scheduledDate = parsedDate;
+    }
+  }
+
+  // Update fulfillment details.
   order.fulfillmentMethod = newMethod;
   order.fulfillmentStatus = newStatus;
 
   if (collectionLocation !== undefined) {
-    if (typeof collectionLocation !== "string") {
-      throw new Error("Collection location must be text");
-    }
-
-    order.collectionLocation = collectionLocation;
+    order.collectionLocation = collectionLocation.trim();
   }
 
   if (deliveryAddress !== undefined) {
-    if (typeof deliveryAddress !== "string") {
-      throw new Error("Delivery address must be text");
-    }
-
-    order.deliveryAddress = deliveryAddress;
-  }
-
-  if (scheduledDate !== undefined) {
-    const parsedDate = new Date(scheduledDate);
-
-    if (Number.isNaN(parsedDate.getTime())) {
-      throw new Error("Invalid scheduled date");
-    }
-
-    order.scheduledDate = parsedDate;
+    order.deliveryAddress = deliveryAddress.trim();
   }
 
   if (fulfillmentNotes !== undefined) {
-    if (typeof fulfillmentNotes !== "string") {
-      throw new Error("Fulfillment notes must be text");
-    }
-
-    order.fulfillmentNotes = fulfillmentNotes;
+    order.fulfillmentNotes = fulfillmentNotes.trim();
   }
 
   await order.save();
 
-  // NOTIFY GROUP MEMBERS WHEN STATUS CHANGES.
-  if (newStatus !== previousStatus) {
+  // Notify group members when fulfillment status or method changes.
+  if (
+    newStatus !== previousStatus ||
+    newMethod !== previousMethod
+  ) {
     const recipientIds = new Set([
       group.createdBy.toString(),
       ...group.members.map((member) => member.toString()),
@@ -186,8 +251,11 @@ const getFulfillmentDetails = async (
   orderId,
   requesterId
 ) => {
-  if (!mongoose.Types.ObjectId.isValid(orderId)) {
-    throw new Error("Invalid order ID");
+  if (
+    !mongoose.Types.ObjectId.isValid(orderId) ||
+    !mongoose.Types.ObjectId.isValid(requesterId)
+  ) {
+    throw new Error("Invalid order ID or user ID");
   }
 
   const order = await Order.findById(orderId);
@@ -218,6 +286,7 @@ const getFulfillmentDetails = async (
   };
 };
 
+// EXPORT FUNCTIONS
 module.exports = {
   updateFulfillment,
   getFulfillmentDetails,

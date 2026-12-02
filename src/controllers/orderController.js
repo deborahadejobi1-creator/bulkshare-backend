@@ -1,4 +1,56 @@
+
 const orderService = require("../services/orderService");
+
+// HANDLE ORDER ERRORS
+const handleOrderError = (error, res, action) => {
+  const message = error.message || "An unexpected error occurred";
+
+  // RESOURCE NOT FOUND
+  if (
+    message.includes("not found")
+  ) {
+    return res.status(404).json({
+      success: false,
+      message,
+    });
+  }
+
+  // PERMISSION ERRORS
+  if (
+    message.includes("authorized") ||
+    message.includes("Only the group creator") ||
+    message.includes("not a member")
+  ) {
+    return res.status(403).json({
+      success: false,
+      message,
+    });
+  }
+
+  // VALIDATION AND REQUEST ERRORS
+  if (
+    message.startsWith("Invalid") ||
+    message.includes("required") ||
+    message.includes("must") ||
+    message.includes("already exists") ||
+    message.includes("not enough") ||
+    message.includes("not reached") ||
+    message.includes("not open") ||
+    message.includes("no confirmed contributions") ||
+    message.includes("Insufficient product stock")
+  ) {
+    return res.status(400).json({
+      success: false,
+      message,
+    });
+  }
+
+  // UNEXPECTED SERVER ERRORS
+  return res.status(500).json({
+    success: false,
+    message: `Unable to ${action}`,
+  });
+};
 
 // CREATE AN ORDER
 const createOrder = async (req, res) => {
@@ -23,19 +75,7 @@ const createOrder = async (req, res) => {
       order,
     });
   } catch (error) {
-    const statusCode =
-      error.message === "Group not found" ||
-      error.message === "Product not found"
-        ? 404
-        : error.message.includes("authorized") ||
-          error.message.includes("creator")
-        ? 403
-        : 400;
-
-    return res.status(statusCode).json({
-      success: false,
-      message: error.message,
-    });
+    return handleOrderError(error, res, "create order");
   }
 };
 
@@ -50,10 +90,7 @@ const getAllOrders = async (req, res) => {
       orders,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message,
-    });
+    return handleOrderError(error, res, "retrieve orders");
   }
 };
 
@@ -70,20 +107,11 @@ const getOrderById = async (req, res) => {
       order,
     });
   } catch (error) {
-    const statusCode =
-      error.message === "Order not found"
-        ? 404
-        : error.message.includes("authorized")
-        ? 403
-        : 400;
-
-    return res.status(statusCode).json({
-      success: false,
-      message: error.message,
-    });
+    return handleOrderError(error, res, "retrieve order");
   }
 };
 
+// EXPORT CONTROLLER FUNCTIONS
 module.exports = {
   createOrder,
   getAllOrders,

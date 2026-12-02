@@ -1,31 +1,27 @@
 
 const express = require("express");
 
-// Import product controller functions
+const protect = require("../middleware/authMiddleware");
+
 const {
   createProduct,
   getAllProducts,
   getProductById,
   updateProduct,
+  deleteProduct,
 } = require("../controllers/productController");
 
-// Import product validator
 const validateProduct = require("../validators/productValidator");
 
-// Create a router
 const router = express.Router();
 
-// CREATE A PRODUCT (validate before controller)
-router.post("/", validateProduct, createProduct);
-
-// GET ALL PRODUCTS
+// PUBLIC ROUTES
 router.get("/", getAllProducts);
-
-// GET ONE PRODUCT BY ID
 router.get("/:id", getProductById);
 
-// UPDATE A PRODUCT
-router.put("/:id", updateProduct);
+// PROTECTED ROUTES
+router.post("/", protect, validateProduct, createProduct);
+router.put("/:id", protect, updateProduct);
+router.delete("/:id", protect, deleteProduct);
 
-// Export the router
 module.exports = router;

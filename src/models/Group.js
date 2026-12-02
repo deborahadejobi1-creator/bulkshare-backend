@@ -1,7 +1,7 @@
 
 const mongoose = require("mongoose");
 
-// Create a schema for group purchases
+// CREATE A SCHEMA FOR GROUP PURCHASES
 const groupSchema = new mongoose.Schema(
   {
     // Product being purchased by the group
@@ -30,11 +30,13 @@ const groupSchema = new mongoose.Schema(
     targetQuantity: {
       type: Number,
       required: true,
+      min: [0.01, "Target quantity must be greater than zero"],
     },
 
     // Current group status
     status: {
       type: String,
+      enum: ["open", "closed", "completed", "cancelled"],
       default: "open",
     },
   },
@@ -43,7 +45,7 @@ const groupSchema = new mongoose.Schema(
   }
 );
 
-// Create and export the Group model
+// CREATE AND EXPORT THE GROUP MODEL
 const Group = mongoose.model("Group", groupSchema);
 
 module.exports = Group;

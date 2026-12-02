@@ -1,151 +1,179 @@
 
-const Product = require("../models/Product");
+const productService = require("../services/productService");
 const Group = require("../models/Group");
 const {
   createNotification,
 } = require("../services/notificationService");
 
+// HANDLE PRODUCT ERRORS
+const handleProductError = (res, error) => {
+  const message = error.message;
+
+  if (message.includes("not found")) {
+    return res.status(404).json({
+      success: false,
+      message,
+    });
+  }
+
+  if (
+    message.includes("Invalid") ||
+    message.includes("required") ||
+    message.includes("must") ||
+    message.includes("cannot") ||
+    message.includes("No valid fields")
+  ) {
+    return res.status(400).json({
+      success: false,
+      message,
+    });
+  }
+
+  return res.status(500).json({
+    success: false,
+    message: "An unexpected error occurred while processing the product",
+  });
+};
+
 // CREATE A NEW PRODUCT
 const createProduct = async (req, res) => {
   try {
-    const product = await Product.create(req.body);
+    const product = await productService.createProduct(req.body);
 
-    res.status(201).json({
+    return res.status(201).json({
+      success: true,
       message: "Product created successfully",
       product,
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to create product",
-      error: error.message,
-    });
+    return handleProductError(res, error);
   }
 };
 
 // GET ALL PRODUCTS
 const getAllProducts = async (req, res) => {
   try {
-    const products = await Product.find();
+    const products = await productService.getAllProducts();
 
-    res.status(200).json({
+    return res.status(200).json({
+      success: true,
       message: "Products retrieved successfully",
+      count: products.length,
       products,
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to retrieve products",
-      error: error.message,
-    });
+    return handleProductError(res, error);
   }
 };
 
 // GET ONE PRODUCT BY ID
 const getProductById = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const product = await productService.getProductById(req.params.id);
 
-    if (!product) {
-      return res.status(404).json({
-        message: "Product not found",
-      });
-    }
-
-    res.status(200).json({
+    return res.status(200).json({
+      success: true,
       message: "Product retrieved successfully",
       product,
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to retrieve product",
-      error: error.message,
-    });
+    return handleProductError(res, error);
   }
 };
 
 // UPDATE A PRODUCT
 const updateProduct = async (req, res) => {
+  let existingProduct;
+
   try {
-    // Find the existing product before updating it
-    const existingProduct = await Product.findById(req.params.id);
+    existingProduct = await productService.getProductById(req.params.id);
 
-    if (!existingProduct) {
-      return res.status(404).json({
-        message: "Product not found",
-      });
-    }
-
-    // Save the old price for comparison
     const oldPrice = existingProduct.price;
 
-    // Update the product
-    const updatedProduct = await Product.findByIdAndUpdate(
+    const updatedProduct = await productService.updateProduct(
       req.params.id,
-      req.body,
-      {
-        new: true,
-        runValidators: true,
-      }
+      req.body
     );
 
-    // Check whether the price actually changed
+    let notificationsSent = 0;
+
+    // SEND NOTIFICATIONS IF THE PRICE CHANGED
     if (
       req.body.price !== undefined &&
       Number(req.body.price) !== oldPrice
     ) {
-      // Find open groups purchasing this product
-      const groups = await Group.find({
-        product: existingProduct._id,
-        status: "open",
-      });
-
-      // Collect group members and creators without duplicates
-      const recipientIds = new Set();
-
-      groups.forEach((group) => {
-        recipientIds.add(group.createdBy.toString());
-
-        group.members.forEach((memberId) => {
-          recipientIds.add(memberId.toString());
+      try {
+        const groups = await Group.find({
+          product: existingProduct._id,
+          status: "open",
         });
-      });
 
-      // Send a price-change notification to each affected user
-      const notificationResults = await Promise.allSettled(
-        Array.from(recipientIds).map((recipient) =>
-          createNotification({
-            recipient,
-            type: "price_change",
-            message: `${existingProduct.name} price has changed from ${oldPrice} to ${updatedProduct.price}.`,
-          })
-        )
-      );
+        const recipientIds = new Set();
 
-      const notificationsSent = notificationResults.filter(
-        (result) => result.status === "fulfilled"
-      ).length;
+        groups.forEach((group) => {
+          recipientIds.add(group.createdBy.toString());
 
-      return res.status(200).json({
-        message: "Product updated successfully",
-        product: updatedProduct,
-        notificationsSent,
-      });
+          group.members.forEach((memberId) => {
+            recipientIds.add(memberId.toString());
+          });
+        });
+
+        const notificationResults = await Promise.allSettled(
+          Array.from(recipientIds).map((recipient) =>
+            createNotification({
+              recipient,
+              type: "price_change",
+              message: `${existingProduct.name} price has changed from ${oldPrice} to ${updatedProduct.price}.`,
+            })
+          )
+        );
+
+        notificationsSent = notificationResults.filter(
+          (result) => result.status === "fulfilled"
+        ).length;
+      } catch (notificationError) {
+        // Notification failure should not undo a successful product update.
+        console.error(
+          "Product updated, but price-change notifications could not be processed:",
+          notificationError.message
+        );
+      }
     }
 
-    res.status(200).json({
+    return res.status(200).json({
+      success: true,
       message: "Product updated successfully",
       product: updatedProduct,
+      ...(req.body.price !== undefined &&
+      Number(req.body.price) !== oldPrice
+        ? { notificationsSent }
+        : {}),
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to update product",
-      error: error.message,
-    });
+    return handleProductError(res, error);
   }
 };
 
+// DELETE A PRODUCT
+const deleteProduct = async (req, res) => {
+  try {
+    const product = await productService.deleteProduct(req.params.id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Product deleted successfully",
+      product,
+    });
+  } catch (error) {
+    return handleProductError(res, error);
+  }
+};
+
+// EXPORT CONTROLLER FUNCTIONS
 module.exports = {
   createProduct,
   getAllProducts,
   getProductById,
   updateProduct,
+  deleteProduct,
 };

@@ -1,6 +1,8 @@
 
 const express = require("express");
 
+const protect = require("../middleware/authMiddleware");
+
 const {
   createSeller,
   getAllSellers,
@@ -10,16 +12,19 @@ const {
 
 const router = express.Router();
 
-// Create a seller
+// Require authentication for seller routes.
+router.use(protect);
+
+// CREATE A SELLER
 router.post("/", createSeller);
 
-// Get all sellers
+// GET ALL SELLERS
 router.get("/", getAllSellers);
 
-// Get one seller
+// GET ONE SELLER
 router.get("/:id", getSellerById);
 
-// Update a seller
+// UPDATE A SELLER
 router.put("/:id", updateSeller);
 
 module.exports = router;

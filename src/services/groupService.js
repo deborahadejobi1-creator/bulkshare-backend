@@ -1,8 +1,9 @@
 
+const mongoose = require("mongoose");
+
 const Group = require("../models/Group");
 const Product = require("../models/Product");
 const User = require("../models/User");
-const mongoose = require("mongoose");
 
 // CREATE A NEW PURCHASE GROUP
 const createGroup = async (groupData) => {
@@ -24,11 +25,13 @@ const createGroup = async (groupData) => {
   }
 
   const existingProduct = await Product.findById(product);
+
   if (!existingProduct) {
     throw new Error("Product not found");
   }
 
   const existingUser = await User.findById(createdBy);
+
   if (!existingUser) {
     throw new Error("User not found");
   }
@@ -45,13 +48,11 @@ const createGroup = async (groupData) => {
 
 // GET ALL PURCHASE GROUPS
 const getAllGroups = async () => {
-  const groups = await Group.find()
+  return await Group.find()
     .populate("product")
-    .populate("createdBy", "name email")
-    .populate("members", "name email")
+    .populate("createdBy", "name")
+    .populate("members", "name")
     .sort({ createdAt: -1 });
-
-  return groups;
 };
 
 // GET ONE PURCHASE GROUP BY ID
@@ -62,8 +63,8 @@ const getGroupById = async (groupId) => {
 
   const group = await Group.findById(groupId)
     .populate("product")
-    .populate("createdBy", "name email")
-    .populate("members", "name email");
+    .populate("createdBy", "name")
+    .populate("members", "name");
 
   if (!group) {
     throw new Error("Group not found");
@@ -87,7 +88,7 @@ const joinGroup = async (groupId, userId) => {
     throw new Error("Group not found");
   }
 
-  // Only open groups can accept new members
+  // Only open groups can accept new members.
   if (group.status !== "open") {
     throw new Error("This group is not open for joining");
   }
@@ -98,8 +99,12 @@ const joinGroup = async (groupId, userId) => {
     throw new Error("User not found");
   }
 
-  // Prevent duplicate membership
-  if (group.members.some((member) => member.toString() === userId)) {
+  // Prevent duplicate membership.
+  if (
+    group.members.some(
+      (member) => member.toString() === userId.toString()
+    )
+  ) {
     throw new Error("User has already joined this group");
   }
 
@@ -107,9 +112,14 @@ const joinGroup = async (groupId, userId) => {
 
   await group.save();
 
-  return group;
+  // Return populated group details.
+  return await Group.findById(group._id)
+    .populate("product")
+    .populate("createdBy", "name")
+    .populate("members", "name");
 };
 
+// EXPORT GROUP SERVICE FUNCTIONS
 module.exports = {
   createGroup,
   getAllGroups,

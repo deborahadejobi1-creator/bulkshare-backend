@@ -4,8 +4,9 @@ const mongoose = require("mongoose");
 const Order = require("../models/Order");
 const Group = require("../models/Group");
 const Contribution = require("../models/Contribution");
+const Product = require("../models/Product");
 
-// CREATE AN ORDER FROM GROUP CONTRIBUTIONS
+// CREATE AN ORDER FROM CONFIRMED GROUP CONTRIBUTIONS
 const createOrder = async (groupId, requesterId) => {
   if (
     !mongoose.Types.ObjectId.isValid(groupId) ||
@@ -36,36 +37,45 @@ const createOrder = async (groupId, requesterId) => {
     throw new Error("An order already exists for this group");
   }
 
-  // Retrieve active contributions.
+  // Retrieve only fully paid contributions.
   const contributions = await Contribution.find({
     group: groupId,
-    status: { $ne: "cancelled" },
+    status: "confirmed",
   });
 
   if (contributions.length === 0) {
-    throw new Error("This group has no active contributions");
+    throw new Error("This group has no confirmed contributions");
   }
 
-  // Calculate total quantity and amount.
+  // Calculate total confirmed quantity.
   const totalQuantity = contributions.reduce(
     (total, contribution) => total + contribution.quantity,
     0
   );
 
+  // Calculate total confirmed contribution amount.
   const totalAmount = Number(
     contributions
       .reduce((total, contribution) => total + contribution.amount, 0)
       .toFixed(2)
   );
 
+  // Ensure the group target has been reached.
   if (totalQuantity < group.targetQuantity) {
-    throw new Error("Group target quantity has not been reached");
+    throw new Error(
+      "Group target quantity has not been reached through confirmed contributions"
+    );
   }
 
-  const product = await mongoose.model("Product").findById(group.product);
+  const product = await Product.findById(group.product);
 
   if (!product) {
     throw new Error("Product not found");
+  }
+
+  // Ensure enough product stock is available.
+  if (product.availableQuantity < totalQuantity) {
+    throw new Error("Insufficient product stock for this order");
   }
 
   // Calculate the weighted average unit price.
@@ -73,8 +83,8 @@ const createOrder = async (groupId, requesterId) => {
     (totalAmount / totalQuantity).toFixed(2)
   );
 
-  // Save the order.
-  return await Order.create({
+  // Create the order.
+  const order = await Order.create({
     group: group._id,
     product: product._id,
     createdBy: group.createdBy,
@@ -82,6 +92,12 @@ const createOrder = async (groupId, requesterId) => {
     unitPrice,
     totalAmount,
   });
+
+  // Close the group so no more contributions can be added.
+  group.status = "closed";
+  await group.save();
+
+  return order;
 };
 
 // GET ORDERS BELONGING TO THE USER'S GROUPS
@@ -90,9 +106,12 @@ const getAllOrders = async (requesterId) => {
     throw new Error("Invalid user ID");
   }
 
-  // Find groups the user belongs to.
+  // Find groups where the user is either a member or creator.
   const userGroups = await Group.find({
-    members: requesterId,
+    $or: [
+      { members: requesterId },
+      { createdBy: requesterId },
+    ],
   }).select("_id");
 
   const groupIds = userGroups.map((group) => group._id);
@@ -102,7 +121,7 @@ const getAllOrders = async (requesterId) => {
   })
     .populate("group")
     .populate("product")
-    .populate("createdBy", "name email")
+    .populate("createdBy", "name")
     .sort({ createdAt: -1 });
 };
 
@@ -118,24 +137,32 @@ const getOrderById = async (orderId, requesterId) => {
   const order = await Order.findById(orderId)
     .populate("group")
     .populate("product")
-    .populate("createdBy", "name email");
+    .populate("createdBy", "name");
 
   if (!order) {
     throw new Error("Order not found");
   }
 
-  // Only group members can view the order.
+  if (!order.group) {
+    throw new Error("The group associated with this order was not found");
+  }
+
+  // Check whether the requester created or joined the group.
+  const isCreator =
+    order.group.createdBy.toString() === requesterId.toString();
+
   const isMember = order.group.members.some(
-    (member) => member._id.toString() === requesterId.toString()
+    (member) => member.toString() === requesterId.toString()
   );
 
-  if (!isMember) {
+  if (!isCreator && !isMember) {
     throw new Error("You are not authorized to view this order");
   }
 
   return order;
 };
 
+// EXPORT SERVICE FUNCTIONS
 module.exports = {
   createOrder,
   getAllOrders,
