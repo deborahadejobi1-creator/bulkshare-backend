@@ -6,9 +6,7 @@ const handleOrderError = (error, res, action) => {
   const message = error.message || "An unexpected error occurred";
 
   // RESOURCE NOT FOUND
-  if (
-    message.includes("not found")
-  ) {
+  if (message.includes("not found")) {
     return res.status(404).json({
       success: false,
       message,

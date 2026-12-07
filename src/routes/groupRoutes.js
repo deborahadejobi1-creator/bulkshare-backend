@@ -20,6 +20,11 @@ const router = express.Router();
 // CREATE A NEW PURCHASE GROUP (login required)
 router.post("/", protect, validateGroup, createGroup);
 
+const {
+  getGroupProgress,
+} = require("../controllers/groupProgressController");
+router.get("/:id/progress", protect, getGroupProgress);
+
 // GET ALL PURCHASE GROUPS
 router.get("/", getAllGroups);
 

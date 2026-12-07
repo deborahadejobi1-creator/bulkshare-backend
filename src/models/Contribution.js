@@ -1,7 +1,6 @@
-
 const mongoose = require("mongoose");
 
-// Create a schema for group member contributions
+// CREATE A SCHEMA FOR GROUP MEMBER CONTRIBUTIONS
 const contributionSchema = new mongoose.Schema(
   {
     // The group this contribution belongs to
@@ -18,11 +17,15 @@ const contributionSchema = new mongoose.Schema(
       required: true,
     },
 
-    // Quantity of the product the member wants
+    // Quantity must be a positive whole number
     quantity: {
       type: Number,
       required: true,
-      min: [0.01, "Quantity must be greater than zero"],
+      min: [1, "Quantity must be at least one"],
+      validate: {
+        validator: Number.isInteger,
+        message: "Quantity must be a whole number",
+      },
     },
 
     // Price per unit at the time of contribution
@@ -58,7 +61,7 @@ contributionSchema.index(
   { unique: true }
 );
 
-// Create and export the Contribution model
+// CREATE AND EXPORT THE CONTRIBUTION MODEL
 const Contribution = mongoose.model(
   "Contribution",
   contributionSchema

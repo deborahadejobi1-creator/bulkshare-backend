@@ -20,6 +20,7 @@ const handleFulfillmentError = (error, res, action) => {
     "Invalid user ID",
     "Invalid order ID or user ID",
     "Invalid group ID or user ID",
+    "Invalid group ID",
     "Cannot update fulfillment for a cancelled order",
     "Invalid fulfillment method",
     "Invalid scheduled date",

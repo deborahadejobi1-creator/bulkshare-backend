@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const Contribution = require("../models/Contribution");
@@ -6,6 +5,32 @@ const Group = require("../models/Group");
 const User = require("../models/User");
 const Product = require("../models/Product");
 const Payment = require("../models/Payment");
+const notificationService = require("./notificationService");
+
+// NOTIFY GROUP MEMBERS ABOUT CONTRIBUTION ACTIVITY
+const notifyGroupMembers = async (group, contributorId, message) => {
+  // Include the group members and creator as notification recipients.
+  const recipientIds = new Set(
+    group.members.map((memberId) => memberId.toString())
+  );
+
+  recipientIds.add(group.createdBy.toString());
+
+  // Do not notify the person who performed the action.
+  recipientIds.delete(contributorId.toString());
+
+  // Send notifications without allowing notification failures
+  // to interrupt a successfully saved contribution.
+  const notifications = [...recipientIds].map((recipient) =>
+    notificationService.createNotification({
+      recipient,
+      type: "group_progress",
+      message,
+    })
+  );
+
+  await Promise.allSettled(notifications);
+};
 
 // GET TOTAL ACTIVE CONTRIBUTION QUANTITY FOR A GROUP
 const getActiveContributionQuantity = async (groupId, excludeId = null) => {
@@ -14,7 +39,6 @@ const getActiveContributionQuantity = async (groupId, excludeId = null) => {
     status: { $in: ["pending", "confirmed"] },
   };
 
-  // Exclude a contribution when checking an update
   if (excludeId) {
     query._id = { $ne: excludeId };
   }
@@ -36,8 +60,9 @@ const createContribution = async ({ groupId, userId, quantity }) => {
     throw new Error("Invalid group ID or user ID");
   }
 
-  if (!Number.isFinite(quantity) || quantity <= 0) {
-    throw new Error("Quantity must be greater than zero");
+  // Contributions must use positive whole-number quantities.
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+    throw new Error("Quantity must be a positive whole number");
   }
 
   const group = await Group.findById(groupId);
@@ -79,7 +104,7 @@ const createContribution = async ({ groupId, userId, quantity }) => {
     throw new Error("This user already has a contribution for this group");
   }
 
-  // Check the group's remaining quantity
+  // Check the group's remaining quantity.
   const currentQuantity = await getActiveContributionQuantity(groupId);
 
   if (currentQuantity + quantity > group.targetQuantity) {
@@ -90,17 +115,26 @@ const createContribution = async ({ groupId, userId, quantity }) => {
     );
   }
 
-  // Record the product price at the time of contribution
+  // Record the product price at the time of contribution.
   const unitPrice = product.price;
   const amount = Number((quantity * unitPrice).toFixed(2));
 
-  return await Contribution.create({
+  const contribution = await Contribution.create({
     group: groupId,
     user: userId,
     quantity,
     unitPrice,
     amount,
   });
+
+  // Notify the other group members.
+  await notifyGroupMembers(
+    group,
+    userId,
+    `${user.name} has contributed ${quantity} to the group's ${product.name} purchase.`
+  );
+
+  return contribution;
 };
 
 // GET ALL CONTRIBUTIONS FOR A GROUP
@@ -160,8 +194,9 @@ const updateContribution = async (contributionId, quantity, requesterId) => {
     throw new Error("Invalid contribution ID or user ID");
   }
 
-  if (!Number.isFinite(quantity) || quantity <= 0) {
-    throw new Error("Quantity must be greater than zero");
+  // Updated quantities must also be positive whole numbers.
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+    throw new Error("Quantity must be a positive whole number");
   }
 
   const contribution = await Contribution.findById(contributionId);
@@ -170,7 +205,6 @@ const updateContribution = async (contributionId, quantity, requesterId) => {
     throw new Error("Contribution not found");
   }
 
-  // Only the user who owns the contribution can update it
   if (contribution.user.toString() !== requesterId.toString()) {
     throw new Error("You are not authorized to update this contribution");
   }
@@ -197,7 +231,7 @@ const updateContribution = async (contributionId, quantity, requesterId) => {
     );
   }
 
-  // Check the remaining quantity, excluding this contribution
+  // Check the remaining quantity, excluding this contribution.
   const otherContributions = await getActiveContributionQuantity(
     contribution.group,
     contributionId
@@ -211,13 +245,20 @@ const updateContribution = async (contributionId, quantity, requesterId) => {
     );
   }
 
-  // Recalculate using the original recorded price
+  // Recalculate using the original recorded price.
   contribution.quantity = quantity;
   contribution.amount = Number(
     (quantity * contribution.unitPrice).toFixed(2)
   );
 
   await contribution.save();
+
+  // Notify the other group members about the updated contribution.
+  await notifyGroupMembers(
+    group,
+    requesterId,
+    `A group member has updated their contribution to ${quantity}.`
+  );
 
   return contribution;
 };

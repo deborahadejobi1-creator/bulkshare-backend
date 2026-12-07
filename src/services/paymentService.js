@@ -5,6 +5,7 @@ const Payment = require("../models/Payment");
 const Contribution = require("../models/Contribution");
 const User = require("../models/User");
 const Group = require("../models/Group");
+const notificationService = require("./notificationService");
 
 // CREATE A PAYMENT RECORD
 const createPayment = async ({
@@ -31,7 +32,6 @@ const createPayment = async ({
     throw new Error("Contribution not found");
   }
 
-  // Members can only pay for their own contributions.
   if (contribution.user.toString() !== userId.toString()) {
     throw new Error(
       "You are not authorized to submit payments for another user's contribution"
@@ -50,7 +50,6 @@ const createPayment = async ({
     throw new Error("User not found");
   }
 
-  // Calculate all pending and confirmed payments.
   const previousPayments = await Payment.find({
     contribution: contributionId,
     status: { $in: ["pending", "confirmed"] },
@@ -195,7 +194,6 @@ const confirmPayment = async (paymentId, verifierId) => {
     0
   );
 
-  // Check that this payment does not exceed the remaining balance.
   const remainingBalance = Number(
     (contribution.amount - alreadyConfirmed).toFixed(2)
   );
@@ -222,6 +220,18 @@ const confirmPayment = async (paymentId, verifierId) => {
     contribution.status = "confirmed";
     await contribution.save();
   }
+
+  // Notify the person who made the contribution.
+  // Notification failure must not undo a confirmed payment.
+  await Promise.allSettled([
+    notificationService.createNotification({
+      recipient: contribution.user,
+      type: "payment_confirmation",
+      message:
+        `Your payment of ₦${payment.amount.toLocaleString("en-NG")} ` +
+        `has been confirmed for your group contribution.`,
+    }),
+  ]);
 
   return payment;
 };

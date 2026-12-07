@@ -15,89 +15,145 @@ const createOrder = async (groupId, requesterId) => {
     throw new Error("Invalid group ID or user ID");
   }
 
-  const group = await Group.findById(groupId);
+  // Start a database session for the transaction.
+  const session = await mongoose.startSession();
 
-  if (!group) {
-    throw new Error("Group not found");
+  let createdOrder;
+
+  try {
+    await session.withTransaction(async () => {
+      // Retrieve the group.
+      const group = await Group.findById(groupId).session(session);
+
+      if (!group) {
+        throw new Error("Group not found");
+      }
+
+      // Only the group creator can create its order.
+      if (group.createdBy.toString() !== requesterId.toString()) {
+        throw new Error("Only the group creator can create an order");
+      }
+
+      if (group.status !== "open") {
+        throw new Error("This group is not open for ordering");
+      }
+
+      // Prevent duplicate orders.
+      const existingOrder = await Order.findOne({
+        group: groupId,
+      }).session(session);
+
+      if (existingOrder) {
+        throw new Error("An order already exists for this group");
+      }
+
+      // Retrieve only fully paid contributions.
+      const contributions = await Contribution.find({
+        group: groupId,
+        status: "confirmed",
+      }).session(session);
+
+      if (contributions.length === 0) {
+        throw new Error("This group has no confirmed contributions");
+      }
+
+      // Calculate total confirmed quantity.
+      const totalQuantity = contributions.reduce(
+        (total, contribution) => total + contribution.quantity,
+        0
+      );
+
+      // Calculate total confirmed contribution amount.
+      const totalAmount = Number(
+        contributions
+          .reduce((total, contribution) => total + contribution.amount, 0)
+          .toFixed(2)
+      );
+
+      // Ensure the group target has been reached.
+      if (totalQuantity < group.targetQuantity) {
+        throw new Error(
+          "Group target quantity has not been reached through confirmed contributions"
+        );
+      }
+
+      // Retrieve the product.
+      const product = await Product.findById(group.product).session(session);
+
+      if (!product) {
+        throw new Error("Product not found");
+      }
+
+      // Calculate the weighted average unit price.
+      const unitPrice = Number(
+        (totalAmount / totalQuantity).toFixed(2)
+      );
+
+      // Close the group only if it is still open.
+      // This helps prevent two requests from creating orders
+      // for the same group at the same time.
+      const closedGroup = await Group.findOneAndUpdate(
+        {
+          _id: groupId,
+          createdBy: requesterId,
+          status: "open",
+        },
+        {
+          $set: { status: "closed" },
+        },
+        {
+          new: true,
+          session,
+        }
+      );
+
+      if (!closedGroup) {
+        throw new Error("This group is no longer open for ordering");
+      }
+
+      // Deduct stock only if enough product quantity remains.
+      // The stock update is atomic.
+      const updatedProduct = await Product.findOneAndUpdate(
+        {
+          _id: product._id,
+          availableQuantity: { $gte: totalQuantity },
+        },
+        {
+          $inc: { availableQuantity: -totalQuantity },
+        },
+        {
+          new: true,
+          session,
+        }
+      );
+
+      if (!updatedProduct) {
+        throw new Error("Insufficient product stock for this order");
+      }
+
+      // Create the order.
+      const orders = await Order.create(
+        [
+          {
+            group: group._id,
+            product: product._id,
+            createdBy: group.createdBy,
+            quantity: totalQuantity,
+            unitPrice,
+            totalAmount,
+          },
+        ],
+        { session }
+      );
+
+      createdOrder = orders[0];
+    });
+
+    return createdOrder;
+  } finally {
+    // Always end the database session.
+    await session.endSession();
   }
-
-  // Only the group creator can create its order.
-  if (group.createdBy.toString() !== requesterId.toString()) {
-    throw new Error("Only the group creator can create an order");
-  }
-
-  if (group.status !== "open") {
-    throw new Error("This group is not open for ordering");
-  }
-
-  // Prevent duplicate orders.
-  const existingOrder = await Order.findOne({ group: groupId });
-
-  if (existingOrder) {
-    throw new Error("An order already exists for this group");
-  }
-
-  // Retrieve only fully paid contributions.
-  const contributions = await Contribution.find({
-    group: groupId,
-    status: "confirmed",
-  });
-
-  if (contributions.length === 0) {
-    throw new Error("This group has no confirmed contributions");
-  }
-
-  // Calculate total confirmed quantity.
-  const totalQuantity = contributions.reduce(
-    (total, contribution) => total + contribution.quantity,
-    0
-  );
-
-  // Calculate total confirmed contribution amount.
-  const totalAmount = Number(
-    contributions
-      .reduce((total, contribution) => total + contribution.amount, 0)
-      .toFixed(2)
-  );
-
-  // Ensure the group target has been reached.
-  if (totalQuantity < group.targetQuantity) {
-    throw new Error(
-      "Group target quantity has not been reached through confirmed contributions"
-    );
-  }
-
-  const product = await Product.findById(group.product);
-
-  if (!product) {
-    throw new Error("Product not found");
-  }
-
-  // Ensure enough product stock is available.
-  if (product.availableQuantity < totalQuantity) {
-    throw new Error("Insufficient product stock for this order");
-  }
-
-  // Calculate the weighted average unit price.
-  const unitPrice = Number(
-    (totalAmount / totalQuantity).toFixed(2)
-  );
-
-  // Create the order.
-  const order = await Order.create({
-    group: group._id,
-    product: product._id,
-    createdBy: group.createdBy,
-    quantity: totalQuantity,
-    unitPrice,
-    totalAmount,
-  });
-
-  // Close the group so no more contributions can be added.
-  group.status = "closed";
-  await group.save();
-
-  return order;
 };
 
 // GET ORDERS BELONGING TO THE USER'S GROUPS

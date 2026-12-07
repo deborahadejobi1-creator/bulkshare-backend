@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 // CREATE A SCHEMA FOR GROUP PURCHASES
@@ -26,11 +25,15 @@ const groupSchema = new mongoose.Schema(
       },
     ],
 
-    // Target quantity the group wants to purchase
+    // Target quantity must be a positive whole number
     targetQuantity: {
       type: Number,
       required: true,
-      min: [0.01, "Target quantity must be greater than zero"],
+      min: [1, "Target quantity must be at least one"],
+      validate: {
+        validator: Number.isInteger,
+        message: "Target quantity must be a whole number",
+      },
     },
 
     // Current group status

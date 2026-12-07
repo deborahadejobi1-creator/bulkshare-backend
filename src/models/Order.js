@@ -26,11 +26,15 @@ const orderSchema = new mongoose.Schema(
       required: true,
     },
 
-    // Total quantity being purchased
+    // Total quantity being purchased (whole units only)
     quantity: {
       type: Number,
       required: true,
-      min: 0.01,
+      min: [1, "Order quantity must be at least one"],
+      validate: {
+        validator: Number.isInteger,
+        message: "Order quantity must be a whole number",
+      },
     },
 
     // Product price captured when the order is created
