@@ -1,5 +1,6 @@
 
 const express = require("express");
+const cors = require("cors");
 
 // Import application routes
 const authRoutes = require("./routes/authRoutes");
@@ -22,6 +23,18 @@ const errorMiddleware = require("./middleware/errorMiddleware");
 const app = express();
 
 // MIDDLEWARE
+
+// Allow requests from local and hosted frontends
+app.use(
+  cors({
+    origin: [
+      "http://127.0.0.1:5500",
+      "https://bulkshare-six.vercel.app",
+    ],
+  })
+);
+
+// Parse incoming JSON requests
 app.use(express.json());
 
 // REGISTER API ROUTES
