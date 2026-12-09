@@ -2,7 +2,7 @@
 const express = require("express");
 const cors = require("cors");
 
-// Import routes
+// Import application routes
 const authRoutes = require("./routes/authRoutes");
 const userRoutes = require("./routes/userRoutes");
 const productRoutes = require("./routes/productRoutes");
@@ -12,9 +12,14 @@ const contributionRoutes = require("./routes/contributionRoutes");
 const orderRoutes = require("./routes/orderRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
-const RefundRoutes = require("./routes/refundRoutes");
+const RefundRoutes = require("./routes/RefundRoutes");
 const fulfillmentRoutes = require("./routes/fulfillmentRoutes");
 
+// Import error-handling middleware
+const notFoundMiddleware = require("./middleware/notFoundMiddleware");
+const errorMiddleware = require("./middleware/errorMiddleware");
+
+// Create an Express application
 const app = express();
 
 // MIDDLEWARE
@@ -34,6 +39,8 @@ app.use(
 
 // Parse incoming JSON requests
 app.use(express.json());
+
+// REGISTER API ROUTES
 
 // Welcome route
 app.get("/", (req, res) => {
@@ -56,12 +63,10 @@ app.use("/api/sellers", sellerRoutes);
 app.use("/api/refunds", RefundRoutes);
 app.use("/api/fulfillment", fulfillmentRoutes);
 
-// Handle unknown routes
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    message: `Route not found: ${req.originalUrl}`,
-  });
-});
+// HANDLE UNKNOWN ROUTES
+app.use(notFoundMiddleware);
+
+// HANDLE ERRORS
+app.use(errorMiddleware);
 
 module.exports = app;
