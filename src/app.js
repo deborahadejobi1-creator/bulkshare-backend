@@ -26,15 +26,16 @@ const app = express();
 
 // Allow requests from local and hosted frontends
 app.use(
-  cors({
-    origin: [
-      "http://127.0.0.1:5500",
-      "https://bulkshare-six.vercel.app",
-      "https://bulkshare-frontenddd.vercel.app",
-    ],
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  })
+    cors({
+        origin: [
+            "http://localhost:5500",
+            "http://127.0.0.1:5500",
+            "https://bulkshare-six.vercel.app",
+            "https://bulkshare-frontenddd.vercel.app"
+        ],
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allowedHeaders: ["Content-Type", "Authorization"]
+    })
 );
 
 // Parse incoming JSON requests
